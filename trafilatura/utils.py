@@ -393,6 +393,41 @@ def _relocate_head_content(tree: HtmlElement) -> None:
         body.insert(index, child)
 
 
+def _restore_head_metadata(tree: HtmlElement) -> None:
+    """Move <title> and <meta content> elements that ended up in <body> back to <head>.
+
+    Content that doesn't belong in <head>, e.g. a tracking pixel, makes the
+    parser close it early, so the following metadata lands in <body> where
+    extract_metadata() doesn't look. Only direct children of <body> move, and
+    not those with itemprop, which are part of the page's microdata. Their tail
+    text stays in place.
+    """
+    body = tree.find("body")
+    if body is None:
+        return
+    moved = [
+        child
+        for child in body
+        if (child.tag == "title" or (child.tag == "meta" and child.get("content") is not None))
+        and child.get("itemprop") is None
+    ]
+    if not moved:
+        return
+    head = tree.find("head")
+    if head is None:
+        head = tree.makeelement("head")
+        tree.insert(0, head)
+    for child in moved:
+        if child.tail:
+            previous = child.getprevious()
+            if previous is not None:
+                previous.tail = (previous.tail or "") + child.tail
+            else:
+                body.text = (body.text or "") + child.tail
+            child.tail = None
+        head.append(child)
+
+
 def load_html(htmlobject: HtmlInput, max_size: int | None = None) -> HtmlElement | None:
     """Load object given as input and validate its type
     (accepted: lxml.html tree, trafilatura/urllib3 response, bytestring and string).
@@ -444,9 +479,10 @@ def load_html(htmlobject: HtmlInput, max_size: int | None = None) -> HtmlElement
     if tree is not None and check_flag is True and len(tree) < 2:
         LOGGER.error("parsed tree length: %s, wrong data type or not valid HTML", len(tree))
         tree = None
-    # repair a mis-nested implied head (flow content parsed into <head>)
+    # repair a mis-nested head: flow content parsed into <head>, metadata into <body>
     if tree is not None:
         _relocate_head_content(tree)
+        _restore_head_metadata(tree)
     return tree
 
 

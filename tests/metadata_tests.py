@@ -264,6 +264,28 @@ def test_author_from_markup(doc, expected):
 
 
 @pytest.mark.parametrize(
+    "early, expected_author",
+    [
+        ("", None),
+        ('<img src="/pixel.gif">', None),
+        ("<span>x</span>", None),
+        ('</head><body><meta itemprop="author" content="Fake Author">', None),
+    ],
+)
+def test_metadata_after_early_head_close(early, expected_author):
+    """<title> and <meta> stay readable when an element closes <head> early (#1205)"""
+    doc = (
+        f'<html><head><meta charset="utf-8">{early}<title>Article title</title>'
+        '<meta name="description" content="Article description"></head>'
+        "<body><article><p>Some text.</p></article></body></html>"
+    )
+    metadata = extract_metadata(doc)
+    assert metadata.title == "Article title"
+    assert metadata.description == "Article description"
+    assert metadata.author == expected_author
+
+
+@pytest.mark.parametrize(
     ("head", "default_url"),
     [
         ('<meta property="og:url" content="https://example.org"/>', None),

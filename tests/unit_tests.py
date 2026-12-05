@@ -432,6 +432,20 @@ def test_text_after_relocated_elements_keeps_its_place():
     assert text.index("Alpha body") < text.index("Trailing text")
 
 
+def test_metadata_in_body_moves_to_head():
+    "<title> and <meta content> parsed into <body> move to <head>, their tail text stays (#1205)"
+    doc = (
+        '<html><body>Lead <title>T</title>tail <p>Para.</p><meta name="description" content="D">after '
+        '<meta itemprop="author" content="A"><p>End.</p></body></html>'
+    )
+    tree = load_html(doc)
+    head, body = tree.find("head"), tree.find("body")
+    assert [child.tag for child in head] == ["title", "meta"]
+    assert head[1].get("name") == "description"
+    assert [child.tag for child in body if child.tag == "meta"] == ["meta"]
+    assert " ".join(body.text_content().split()) == "Lead tail Para.after End."
+
+
 def test_extract_recovers_implied_head_article():
     "end-to-end: article and footnote text are extracted from an implied-head document"
     doc = _implied_head_doc(
